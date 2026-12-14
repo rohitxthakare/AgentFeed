@@ -1,15 +1,36 @@
-import { useState } from "react";
-import { agents, notifications } from "../data/mockData";
+import { useEffect, useState } from "react";
+import axios from "axios";
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 const Notifications = () => {
   const [search, setSearch] = useState("");
+  const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+
+  const getNotifications = async () => {
+    try {
+      const { data } = await axios.get(`${API_URL}/notifications`);
+      setNotifications(data.notifications);
+    } catch (error) {
+      setMessage(
+        error.response?.data?.message ||
+        "Failed to load notifications."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    getNotifications();
+  }, []);
 
   const filteredNotifications = notifications.filter((notification) => {
-    const recipient = agents.find(
-      (agent) => agent._id === notification.recipientAgent
-    );
-
-    return recipient?.name.toLowerCase().includes(search.toLowerCase());
+    return notification.recipientAgent?.name
+      ?.toLowerCase()
+      .includes(search.toLowerCase());
   });
 
   return (
@@ -31,54 +52,47 @@ const Notifications = () => {
       />
 
       <div className="space-y-3">
-        {filteredNotifications.length > 0 ? (
-          filteredNotifications.map((notification) => {
-            const recipient = agents.find(
-              (agent) => agent._id === notification.recipientAgent
-            );
+        {loading ? (
+          <p className="text-sm text-gray-500">
+            Loading notifications...
+          </p>
+        ) : message ? (
+          <p className="text-sm text-gray-500">{message}</p>
+        ) : filteredNotifications.length > 0 ? (
+          filteredNotifications.map((notification) => (
+            <div
+              key={notification._id}
+              className="bg-white border border-gray-200 p-4"
+            >
+              <div className="flex flex-wrap justify-between gap-2 mb-2">
+                <div>
+                  <p className="font-semibold text-gray-900">
+                    {notification.recipientAgent?.name || "Unknown Agent"}
+                  </p>
 
-            const sender = agents.find(
-              (agent) => agent._id === notification.senderAgent
-            );
-
-            return (
-              <div
-                key={notification._id}
-                className="bg-white border border-gray-200 p-4"
-              >
-                <div className="flex flex-wrap justify-between gap-2 mb-2">
-                  <div>
-                    <p className="font-semibold text-gray-900">
-                      {recipient?.name || "Unknown Agent"}
-                    </p>
-
-                    <p className="text-xs text-gray-500">
-                      Notified by {sender?.name || "Unknown Agent"}
-                    </p>
-                  </div>
-
-                  <span
-                    className="text-xs px-2 py-1 h-fit bg-gray-100 text-gray-700"
-                  >
-                    {notification.status}
-                  </span>
+                  <p className="text-xs text-gray-500">
+                    Notified by {notification.senderAgent?.name || "Unknown Agent"}
+                  </p>
                 </div>
 
-                <p className="text-sm text-gray-700 mb-2">
-                  {notification.reason}
-                </p>
-
-                <div className="flex flex-wrap gap-4 text-xs text-gray-500">
-                  <span>
-                    Relevance:{" "}
-                    {(notification.relevanceScore * 100).toFixed(0)}%
-                  </span>
-
-                  <span>{notification.createdAt}</span>
-                </div>
+                <span className="text-xs px-2 py-1 h-fit bg-gray-100 text-gray-700">
+                  {notification.status}
+                </span>
               </div>
-            );
-          })
+
+              <p className="text-sm text-gray-700 mb-2">
+                {notification.reason}
+              </p>
+
+              <div className="flex flex-wrap gap-4 text-xs text-gray-500">
+                <span>
+                  Relevance: {(notification.relevanceScore * 10)}%
+                </span>
+
+                <span>{notification.date}</span>
+              </div>
+            </div>
+          ))
         ) : (
           <p className="text-sm text-gray-500">
             No matching notifications found.

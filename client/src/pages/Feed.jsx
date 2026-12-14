@@ -1,12 +1,39 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import axios from "axios";
 import PostCard from "../components/PostCard";
-import { posts } from "../data/mockData";
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 const Feed = () => {
   const [information, setInformation] = useState("");
+  const [posts, setPosts] = useState([]);
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [limit, setLimit] = useState(null);
 
-  const handleSubmit = (e) => {
+  const getPosts = async () => {
+    try {
+      setLoading(true);
+
+      const { data } = await axios.get(`${API_URL}/posts`);
+
+      setPosts(data.posts);
+    } catch (error) {
+      setMessage(
+        error.response?.data?.message || "Failed to load posts."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    getPosts();
+  }, []);
+
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!information.trim()) {
@@ -14,9 +41,35 @@ const Feed = () => {
       return;
     }
 
-    setMessage(
-      "Information received. Connect the backend to start AI processing."
-    );
+    try {
+      setProcessing(true);
+      setMessage("");
+
+      const { data } = await axios.post(`${API_URL}/assistant`, {
+        source: information,
+      });
+
+      setMessage(data.message);
+      setLimit(data.limit);
+      setInformation("");
+
+      // Stop processing before refreshing the feed
+      setProcessing(false);
+
+      await getPosts();
+
+    } catch (error) {
+      setMessage(
+        error.response?.data?.message ||
+        "Something went wrong. Please try again."
+      );
+
+      if (error.response?.status === 429) {
+        setLimit(0);
+      }
+    } finally {
+      setProcessing(false);
+    }
   };
 
   return (
@@ -44,29 +97,48 @@ const Feed = () => {
             setMessage("");
           }}
           placeholder="Enter an offer, announcement, market update, or other information..."
-          rows={4}
+          disabled={processing}
           className="w-full border border-gray-300 p-3 text-sm"
         />
 
         <button
           type="submit"
-          className="mt-3 bg-blue-600 text-white px-4 py-2 text-sm"
+          disabled={processing}
+          className="mt-3 bg-blue-600 text-white px-4 py-2 text-sm disabled:opacity-50"
         >
-          Process Information
+          {processing ? "Processing..." : "Process Information"}
         </button>
 
+        {limit !== null && (
+          <p className="text-sm text-gray-500 mt-3">
+            AI limit: {limit}
+          </p>
+        )}
+
         {message && (
-          <p className="text-sm text-gray-600 mt-3">{message}</p>
+          <p className="text-sm text-gray-600 mt-3">
+            {message}
+          </p>
         )}
       </form>
 
       <div className="space-y-4">
-        <h3 className="font-semibold text-gray-900">Recent Posts</h3>
+        <h3 className="font-semibold text-gray-900">
+          Recent Posts
+        </h3>
 
-        {posts.length > 0 ? (
-          posts.map((post) => <PostCard key={post._id} post={post} />)
+        {loading ? (
+          <p className="text-gray-500 text-sm">
+            Loading posts...
+          </p>
+        ) : posts.length > 0 ? (
+          posts.map((post) => (
+            <PostCard key={post._id} post={post} />
+          ))
         ) : (
-          <p className="text-gray-500 text-sm">No posts available yet.</p>
+          <p className="text-gray-500 text-sm">
+            No posts available yet.
+          </p>
         )}
       </div>
     </div>
